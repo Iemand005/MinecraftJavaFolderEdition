@@ -69,15 +69,15 @@ class HelloView : public IShellView, public IFolderView {
         GetPrivateProfileStringW(INI_SECTION, L"Instance", L"26.2", instance, 128, ini);
 
         std::wstring folder = dir;
-        std::wstring exe = folder + L"\\prismlauncher.exe";
-        std::wstring cmd = L"\"" + exe + L"\" --launch \"" + instance + L"\"";
+        std::wstring exe = folder + L"\\\\cmd-launcher.exe";
+        std::wstring cmd = L"\\\"" + exe + L"\\\" start \\\"" + instance + L"\\\"";
         std::wstring env = MakeEnvironment(host);
 
         STARTUPINFOW si = { sizeof(si) };
         PROCESS_INFORMATION pi = {};
         if (!CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE,
                 CREATE_UNICODE_ENVIRONMENT, &env[0], dir, &si, &pi)) {
-            ShowError(host, L"Could not start prismlauncher.exe in this folder");
+            ShowError(host, L"Could not start cmd-launcher.exe in this folder");
             return;
         }
         CloseHandle(pi.hThread);
