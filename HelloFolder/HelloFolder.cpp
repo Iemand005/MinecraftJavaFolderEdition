@@ -69,8 +69,8 @@ class HelloView : public IShellView, public IFolderView {
         GetPrivateProfileStringW(INI_SECTION, L"Instance", L"26.2", instance, 128, ini);
 
         std::wstring folder = dir;
-        std::wstring exe = folder + L"\\\\cmd-launcher.exe";
-        std::wstring cmd = L"\\\"" + exe + L"\\\" start \\\"" + instance + L"\\\"";
+        std::wstring exe = folder + L"\\cmd-launcher.exe";
+        std::wstring cmd = L"\"" + exe + L"\" start \"" + instance + L"\"";
         std::wstring env = MakeEnvironment(host);
 
         STARTUPINFOW si = { sizeof(si) };
