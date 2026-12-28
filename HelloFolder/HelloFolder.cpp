@@ -3,6 +3,7 @@
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <new>
+#include <string>
 #include "../../IShellFolder/Common.h"
 
 // {7B1E4C2A-9D3F-4E8B-A6C1-5F0D2B8E9A47}
@@ -19,22 +20,77 @@ class HelloView : public IShellView, public IFolderView {
     IShellBrowser* m_browser = nullptr;
     IShellFolder* m_folder;
 
-    static void LaunchApp(HWND host) {
-        const WCHAR* exe = L"D:\\MCLCE-MinecraftConsoles-09df892\\build\\windows64\\Minecraft.Client\\Debug\\Minecraft.Client.exe";
-        const WCHAR* dir = L"D:\\MCLCE-MinecraftConsoles-09df892\\build\\windows64\\Minecraft.Client\\Debug";
+    static void ShowError(HWND host, const WCHAR* text) {
+        CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE,
+            10, 10, 600, 40, host, nullptr, g_inst, nullptr);
+    }
 
-        WCHAR cmd[MAX_PATH + 64];
-        wsprintfW(cmd, L"\"%s\" --parent %I64u", exe, (UINT64)(UINT_PTR)host);
+    bool FolderPath(WCHAR (&out)[MAX_PATH]) {
+        IPersistFolder2* persist = nullptr;
+        PIDLIST_ABSOLUTE pidl = nullptr;
+        bool ok = false;
+        if (SUCCEEDED(m_folder->QueryInterface(IID_PPV_ARGS(&persist)))) {
+            if (SUCCEEDED(persist->GetCurFolder(&pidl))) {
+                ok = SHGetPathFromIDListW(pidl, out) != FALSE;
+                CoTaskMemFree(pidl);
+            }
+            persist->Release();
+        }
+        return ok;
+    }
+
+    static std::wstring MakeEnvironment(HWND host) {
+        std::wstring env;
+        if (WCHAR* block = GetEnvironmentStringsW()) {
+            for (const WCHAR* p = block; *p; p += lstrlenW(p) + 1)
+                if (StrCmpNIW(p, L"MC_HOST_HWND=", 13) != 0)
+                    env.append(p).push_back(L'\0');
+            FreeEnvironmentStringsW(block);
+        }
+        env += L"MC_HOST_HWND=" + std::to_wstring((UINT64)(UINT_PTR)host);
+        env.push_back(L'\0');
+        env.push_back(L'\0');
+        return env;
+    }
+
+    static void LaunchApp(HelloView* self, HWND host) {
+        WCHAR dir[MAX_PATH];
+        if (self) {
+            if (!self->FolderPath(dir)) { ShowError(host, L"Could not get the folder path"); return; }
+        } else {
+            DWORD n = GetModuleFileNameW(g_inst, dir, MAX_PATH);
+            if (!n || n == MAX_PATH) return;
+            PathRemoveFileSpecW(dir);
+        }
+
+        WCHAR ini[MAX_PATH], instance[128];
+        lstrcpynW(ini, dir, MAX_PATH);
+        PathAppendW(ini, L"desktop.ini");
+        GetPrivateProfileStringW(INI_SECTION, L"Instance", L"26.2", instance, 128, ini);
+
+        std::wstring folder = dir;
+        std::wstring exe = folder + L"\\prismlauncher.exe";
+        std::wstring cmd = L"\"" + exe + L"\" --launch \"" + instance + L"\"";
+        std::wstring env = MakeEnvironment(host);
 
         STARTUPINFOW si = { sizeof(si) };
         PROCESS_INFORMATION pi = {};
-        if (!CreateProcessW(exe, cmd, nullptr, nullptr, FALSE, 0, nullptr, dir, &si, &pi)) {
-            CreateWindowExW(0, L"STATIC", L"Could not start Minecraft.Client.exe",
-                WS_CHILD | WS_VISIBLE, 10, 10, 400, 20, host, nullptr, g_inst, nullptr);
+        if (!CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE,
+                CREATE_UNICODE_ENVIRONMENT, &env[0], dir, &si, &pi)) {
+            ShowError(host, L"Could not start prismlauncher.exe in this folder");
             return;
         }
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+    }
+
+    static void CloseGame(HWND host) {
+        HWND child = FindWindowExW(host, nullptr, L"GLFW30", nullptr);
+        if (!child || IsHungAppWindow(child)) return;
+        ShowWindow(child, SW_HIDE);
+        SetParent(child, nullptr);
+        SetWindowLongPtrW(child, GWL_STYLE, WS_OVERLAPPEDWINDOW);
+        PostMessageW(child, WM_CLOSE, 0, 0);
     }
 
     static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
@@ -44,12 +100,15 @@ class HelloView : public IShellView, public IFolderView {
         HelloView* self = (HelloView*)GetWindowLongPtrW(h, GWLP_USERDATA);
         switch (msg) {
         case WM_CREATE:
-            LaunchApp(h);
+            LaunchApp(self, h);
             return 0;
         case WM_SIZE:
             if (HWND child = ::GetWindow(h, GW_CHILD))
                 SetWindowPos(child, nullptr, 0, 0, LOWORD(lp), HIWORD(lp),
                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+            return 0;
+        case WM_DESTROY:
+            CloseGame(h);
             return 0;
         case WM_SETFOCUS:
             if (self && self->m_browser) self->m_browser->OnViewWindowActive(self);
