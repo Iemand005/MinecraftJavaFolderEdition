@@ -107,6 +107,22 @@ class HelloView : public IShellView, public IFolderView {
                 SetWindowPos(child, nullptr, 0, 0, LOWORD(lp), HIWORD(lp),
                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
             return 0;
+        case WM_PARENTNOTIFY:
+            if (LOWORD(wp) == WM_DESTROY) {
+                WCHAR name[16];
+                if (GetClassNameW((HWND)lp, name, 16) && !lstrcmpW(name, L"GLFW30"))
+                    SetTimer(h, 1, 1500, nullptr);
+            }
+            return 0;
+        case WM_TIMER:
+            KillTimer(h, 1);
+            if (self && self->m_browser && !FindWindowExW(h, nullptr, L"GLFW30", nullptr)) {
+                IShellBrowser* browser = self->m_browser;
+                browser->AddRef();
+                browser->BrowseObject(nullptr, SBSP_PARENT | SBSP_SAMEBROWSER);
+                browser->Release();
+            }
+            return 0;
         case WM_DESTROY:
             CloseGame(h);
             return 0;
@@ -124,7 +140,7 @@ public:
         wc.lpfnWndProc = WndProc;
         wc.hInstance = g_inst;
         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+        wc.hbrBackground = CreateSolidBrush(RGB(0xDB, 0x1F, 0x29));
         wc.lpszClassName = WNDCLASS_NAME;
         RegisterClassW(&wc);  // fails harmlessly if already registered
     }
